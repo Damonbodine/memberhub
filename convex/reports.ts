@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
+import { getReportViewer } from "./authHelpers";
 
 export const membershipReport = query({
   args: {
@@ -9,6 +10,7 @@ export const membershipReport = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getReportViewer(ctx))) return [];
 
     const members = await ctx.db.query("members").collect();
     const tiers = await ctx.db.query("membershipTiers").collect();
@@ -42,6 +44,7 @@ export const revenueReport = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getReportViewer(ctx))) return [];
 
     const payments = await ctx.db.query("duesPayments").collect();
     const tiers = await ctx.db.query("membershipTiers").collect();
@@ -76,6 +79,7 @@ export const retentionReport = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getReportViewer(ctx))) return [];
 
     const renewals = await ctx.db.query("renewals").collect();
     const tiers = await ctx.db.query("membershipTiers").collect();

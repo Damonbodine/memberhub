@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getStaff, getActiveMember, isStaff } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -12,6 +13,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
 
     let renewals;
     if (args.status) {
@@ -41,6 +43,7 @@ export const getById = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getStaff(ctx))) return null;
 
     const renewal = await ctx.db.get(args.id);
     if (!renewal) return null;
@@ -59,8 +62,9 @@ export const getById = query({
 export const listByMember = query({
   args: { memberId: v.id("members") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
+    const caller = await getActiveMember(ctx);
+    if (!caller) return [];
+    if (args.memberId !== caller._id && !isStaff(caller)) return [];
 
     const renewals = await ctx.db
       .query("renewals")
@@ -93,6 +97,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     // C4: Validate new tier is active
     const newTier = await ctx.db.get(args.newTierId);
@@ -127,6 +132,7 @@ export const complete = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const renewal = await ctx.db.get(args.id);
     if (!renewal) throw new Error("Renewal not found");
@@ -196,6 +202,7 @@ export const sendReminder = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const renewal = await ctx.db.get(args.id);
     if (!renewal) throw new Error("Renewal not found");

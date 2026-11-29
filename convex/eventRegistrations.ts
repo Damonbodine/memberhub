@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getStaff, getActiveMember, isStaff } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -10,6 +11,7 @@ export const listByEvent = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
 
     const registrations = await ctx.db
       .query("eventRegistrations")
@@ -32,8 +34,9 @@ export const listByEvent = query({
 export const listByMember = query({
   args: { memberId: v.id("members") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
+    const caller = await getActiveMember(ctx);
+    if (!caller) return [];
+    if (args.memberId !== caller._id && !isStaff(caller)) return [];
 
     const registrations = await ctx.db
       .query("eventRegistrations")
@@ -63,6 +66,10 @@ export const register = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    // Members register themselves; staff can register anyone.
+    const caller = await getActiveMember(ctx);
+    if (!caller) throw new Error("Unauthorized");
+    if (args.memberId !== caller._id && !isStaff(caller)) throw new Error("Unauthorized");
 
     const event = await ctx.db.get(args.eventId);
     if (!event) throw new Error("Event not found");
@@ -122,8 +129,12 @@ export const cancel = mutation({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
 
+    const caller = await getActiveMember(ctx);
+    if (!caller) throw new Error("Unauthorized");
+
     const reg = await ctx.db.get(args.id);
     if (!reg) throw new Error("Registration not found");
+    if (reg.memberId !== caller._id && !isStaff(caller)) throw new Error("Unauthorized");
 
     const wasRegistered = reg.status === "Registered";
     await ctx.db.patch(args.id, { status: "Cancelled", cancelledDate: Date.now() });
@@ -165,6 +176,7 @@ export const updateStatus = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const reg = await ctx.db.get(args.id);
     if (!reg) throw new Error("Registration not found");

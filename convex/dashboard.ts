@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
+import { getStaff, getReportViewer } from "./authHelpers";
 
 export const getStats = query({
   args: {},
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return { activeMembers: 0, newThisMonth: 0, revenueThisMonth: 0, overdueCount: 0 };
+    if (!(await getStaff(ctx))) return { activeMembers: 0, newThisMonth: 0, revenueThisMonth: 0, overdueCount: 0 };
 
     const allMembers = await ctx.db.query("members").collect();
     const activeMembers = allMembers.filter((m: any) => m.status === "Active").length;
@@ -34,6 +36,7 @@ export const getBoardStats = query({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return { membersByTier: [], renewalRate: 0, lapseRate: 0 };
+    if (!(await getReportViewer(ctx))) return { membersByTier: [], renewalRate: 0, lapseRate: 0 };
 
     const allMembers = await ctx.db.query("members").collect();
     const allTiers = await ctx.db.query("membershipTiers").collect();
