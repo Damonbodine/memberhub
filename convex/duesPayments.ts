@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getStaff, getActiveMember, isStaff } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -12,6 +13,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
 
     let payments;
     if (args.status) {
@@ -37,11 +39,12 @@ export const list = query({
 export const getById = query({
   args: { id: v.id("duesPayments") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return null;
+    const caller = await getActiveMember(ctx);
+    if (!caller) return null;
 
     const payment = await ctx.db.get(args.id);
     if (!payment) return null;
+    if (payment.memberId !== caller._id && !isStaff(caller)) return null;
     const member = await ctx.db.get(payment.memberId);
     const tier = await ctx.db.get(payment.tierId);
     return {
@@ -55,8 +58,9 @@ export const getById = query({
 export const listByMember = query({
   args: { memberId: v.id("members") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
+    const caller = await getActiveMember(ctx);
+    if (!caller) return [];
+    if (args.memberId !== caller._id && !isStaff(caller)) return [];
 
     const payments = await ctx.db
       .query("duesPayments")
@@ -88,6 +92,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     // C3: Validate payment period
     if (args.periodEnd <= args.periodStart) {
@@ -136,6 +141,7 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Payment not found");

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getStaff } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -13,6 +14,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
 
     let logs;
     if (args.type) {
@@ -44,6 +46,7 @@ export const listByMember = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
 
     const logs = await ctx.db
       .query("communicationLogs")
@@ -76,6 +79,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const actingUsers = await ctx.db
       .query("members")
@@ -106,6 +110,7 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Communication log not found");

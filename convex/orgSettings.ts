@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getAdmin, getActiveMember } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -10,6 +11,7 @@ export const get = query({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getActiveMember(ctx))) return null;
 
     const settings = await ctx.db.query("orgSettings").take(1);
     return settings.length > 0 ? settings[0] : null;
@@ -40,6 +42,7 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getAdmin(ctx))) throw new Error("Unauthorized");
 
     const settings = await ctx.db.query("orgSettings").take(1);
 

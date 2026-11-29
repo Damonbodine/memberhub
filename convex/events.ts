@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getStaff, getActiveMember } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -12,6 +13,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveMember(ctx))) return [];
 
     if (args.status) {
       return await ctx.db.query("events").withIndex("by_status", (q: any) => q.eq("status", args.status)).order("desc").collect();
@@ -25,6 +27,7 @@ export const getById = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getActiveMember(ctx))) return null;
 
     const event = await ctx.db.get(args.id);
     if (!event) return null;
@@ -50,6 +53,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const actingUsers = await ctx.db
       .query("members")
@@ -87,6 +91,7 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Event not found");
@@ -114,6 +119,7 @@ export const cancel = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const event = await ctx.db.get(args.id);
     if (!event) throw new Error("Event not found");

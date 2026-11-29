@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getStaff, getActiveMember } from "./authHelpers";
 
 export const listByUser = query({
   args: {},
@@ -11,7 +12,7 @@ export const listByUser = query({
       .query("members")
       .withIndex("by_clerkId", (q: any) => q.eq("clerkId", identity.tokenIdentifier))
       .take(1);
-    if (currentUsers.length === 0) return [];
+    if (currentUsers.length === 0 || currentUsers[0].status !== "Active") return [];
 
     return await ctx.db
       .query("notifications")
@@ -31,7 +32,7 @@ export const getUnreadCount = query({
       .query("members")
       .withIndex("by_clerkId", (q: any) => q.eq("clerkId", identity.tokenIdentifier))
       .take(1);
-    if (currentUsers.length === 0) return 0;
+    if (currentUsers.length === 0 || currentUsers[0].status !== "Active") return 0;
 
     const unread = await ctx.db
       .query("notifications")
@@ -47,8 +48,12 @@ export const markAsRead = mutation({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
 
+    const caller = await getActiveMember(ctx);
+    if (!caller) throw new Error("Unauthorized");
+
     const notification = await ctx.db.get(args.id);
     if (!notification) throw new Error("Notification not found");
+    if (notification.userId !== caller._id) throw new Error("Unauthorized");
 
     await ctx.db.patch(args.id, { isRead: true });
   },
@@ -59,6 +64,7 @@ export const markAllAsRead = mutation({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getActiveMember(ctx))) throw new Error("Unauthorized");
 
     const currentUsers = await ctx.db
       .query("members")
@@ -98,6 +104,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    if (!(await getStaff(ctx))) throw new Error("Unauthorized");
 
     const notificationId = await ctx.db.insert("notifications", {
       ...args,

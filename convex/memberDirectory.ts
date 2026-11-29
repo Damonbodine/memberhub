@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { getActiveMember, isStaff } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -10,6 +11,7 @@ export const list = query({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveMember(ctx))) return [];
 
     // Determine if the current user is Staff/Admin for privacy bypass
     const currentUsers = await ctx.db
@@ -60,8 +62,9 @@ export const list = query({
 export const getByMember = query({
   args: { memberId: v.id("members") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return null;
+    const caller = await getActiveMember(ctx);
+    if (!caller) return null;
+    if (args.memberId !== caller._id && !isStaff(caller)) return null;
 
     const entries = await ctx.db
       .query("memberDirectory")
@@ -85,6 +88,10 @@ export const upsert = mutation({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    // Members manage their own directory listing; staff can manage anyone's.
+    const caller = await getActiveMember(ctx);
+    if (!caller) throw new Error("Unauthorized");
+    if (args.memberId !== caller._id && !isStaff(caller)) throw new Error("Unauthorized");
 
     const existing = await ctx.db
       .query("memberDirectory")

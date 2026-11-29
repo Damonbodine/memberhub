@@ -1,8 +1,22 @@
 import { v } from "convex/values";
-import { action, query, internalQuery } from "./_generated/server";
-import { internal } from "./_generated/api";
+import { action, query, internalQuery, ActionCtx } from "./_generated/server";
+import { api, internal } from "./_generated/api";
+import { Doc } from "./_generated/dataModel";
+import { getStaff } from "./authHelpers";
 
-const OPENROUTER_MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
+const DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
+
+type Role = Doc<"members">["role"];
+
+// Every AI action starts here: an active member with one of the given roles,
+// checked before any member data is read or the model is called.
+async function requireCaller(ctx: ActionCtx, roles: Role[]): Promise<Doc<"members">> {
+  const me: Doc<"members"> | null = await ctx.runQuery(api.members.getCurrentUser, {});
+  if (!me || me.status !== "Active" || !roles.includes(me.role)) throw new Error("Unauthorized");
+  return me;
+}
+
+const STAFF: Role[] = ["Admin", "StaffMember"];
 
 async function callOpenRouter(prompt: string): Promise<string> {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -15,7 +29,7 @@ async function callOpenRouter(prompt: string): Promise<string> {
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: OPENROUTER_MODEL,
+      model: process.env.OPENROUTER_MODEL ?? DEFAULT_MODEL,
       messages: [{ role: "user", content: prompt }],
       max_tokens: 1024,
     }),
@@ -129,6 +143,7 @@ export const getAtRiskMembers = query({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
     const members = await ctx.db.query("members").collect();
     const now = Date.now();
     const sixtyDaysMs = 60 * 24 * 60 * 60 * 1000;
@@ -157,6 +172,7 @@ export const getAtRiskMembers = query({
 export const predictRenewalRisk = action({
   args: { memberId: v.id("members") },
   handler: async (ctx, args): Promise<{ score: number; factors: string[]; recommendation: string }> => {
+    await requireCaller(ctx, STAFF);
     const profile = await ctx.runQuery(internal.ai.getMemberProfile, { memberId: args.memberId });
     if (!profile) throw new Error("Member not found");
 
@@ -207,6 +223,7 @@ Respond in exactly this JSON format (no other text):
 export const generateRenewalOutreach = action({
   args: { memberId: v.id("members") },
   handler: async (ctx, args): Promise<{ subject: string; body: string; tone: string }> => {
+    await requireCaller(ctx, STAFF);
     const profile = await ctx.runQuery(internal.ai.getMemberProfile, { memberId: args.memberId });
     if (!profile) throw new Error("Member not found");
 
@@ -252,6 +269,9 @@ Respond in exactly this JSON format (no other text):
 export const recommendEvents = action({
   args: { memberId: v.id("members") },
   handler: async (ctx, args): Promise<{ recommendations: Array<{ eventId: string; title: string; date: number; reason: string }> }> => {
+    // Members can get recommendations for themselves; staff for anyone.
+    const me = await requireCaller(ctx, ["Admin", "StaffMember", "BoardMember", "Member"]);
+    if (me._id !== args.memberId && !STAFF.includes(me.role)) throw new Error("Unauthorized");
     const profile = await ctx.runQuery(internal.ai.getMemberProfile, { memberId: args.memberId });
     if (!profile) throw new Error("Member not found");
 
@@ -312,6 +332,7 @@ Respond in exactly this JSON format (no other text):
 export const narrateTrends = action({
   args: {},
   handler: async (ctx): Promise<{ narrative: string; highlights: string[]; concerns: string[]; recommendations: string[] }> => {
+    await requireCaller(ctx, ["Admin", "StaffMember", "BoardMember"]);
     const data = await ctx.runQuery(internal.ai.getDashboardData, {});
 
     const tierBreakdown = Object.entries(data.membersByTier)

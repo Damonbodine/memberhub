@@ -10,6 +10,7 @@
 
 import type * as ai from "../ai.js";
 import type * as auditLogs from "../auditLogs.js";
+import type * as authHelpers from "../authHelpers.js";
 import type * as communicationLogs from "../communicationLogs.js";
 import type * as cronHandlers from "../cronHandlers.js";
 import type * as crons from "../crons.js";
@@ -35,6 +36,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   auditLogs: typeof auditLogs;
+  authHelpers: typeof authHelpers;
   communicationLogs: typeof communicationLogs;
   cronHandlers: typeof cronHandlers;
   crons: typeof crons;

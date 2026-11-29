@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
+import { getStaff } from "./authHelpers";
 
 export const list = query({
   args: {},
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
 
     const logs = await ctx.db.query("auditLogs").order("desc").take(100);
 
@@ -29,6 +31,7 @@ export const listByEntity = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getStaff(ctx))) return [];
 
     const logs = await ctx.db
       .query("auditLogs")

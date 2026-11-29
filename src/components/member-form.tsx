@@ -79,7 +79,6 @@ export function MemberForm({ existingMember }: MemberFormProps) {
         router.push(`/members/${existingMember._id}`);
       } else {
         await createMember({
-          clerkId: "",
           firstName,
           lastName,
           email,
