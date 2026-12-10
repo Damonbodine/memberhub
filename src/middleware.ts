@@ -4,6 +4,11 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/webhooks(.*)",
+  // Public membership pages. /renew and /m are reached with a private token
+  // in the URL; the Convex functions behind them check that token.
+  "/join",
+  "/renew/(.*)",
+  "/m/(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {

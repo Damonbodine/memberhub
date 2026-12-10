@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { applyPaidDues } from "./lib/dues";
 import { query, mutation } from "./_generated/server";
 import { getStaff, getActiveMember, isStaff } from "./authHelpers";
 
@@ -175,21 +176,47 @@ export const complete = mutation({
       });
     }
 
-    // Create dues payment record
-    await ctx.db.insert("duesPayments", {
-      memberId: renewal.memberId,
-      tierId: renewal.newTierId,
-      amount: args.paymentAmount,
-      periodStart: renewal.renewalDate,
-      periodEnd: renewal.renewalDate + oneYearMs,
-      status: "Paid",
-      paymentDate: now,
-      paymentMethod: args.paymentMethod,
-      receiptNumber: "RCP-" + Date.now().toString(36).toUpperCase(),
-      processedById,
-      createdAt: now,
-      updatedAt: now,
-    });
+    // Record the dues. If the member already asked to renew online, settle that
+    // pending payment instead of adding a second one.
+    const memberPayments = await ctx.db
+      .query("duesPayments")
+      .withIndex("by_memberId", (q) => q.eq("memberId", renewal.memberId))
+      .order("desc")
+      .take(20);
+    const onlineRequest = memberPayments.find((p) => p.status === "Pending" && p.source === "PublicRenewal");
+    let paymentId;
+    if (onlineRequest) {
+      paymentId = onlineRequest._id;
+      await ctx.db.patch(onlineRequest._id, {
+        tierId: renewal.newTierId,
+        amount: args.paymentAmount,
+        periodStart: renewal.renewalDate,
+        periodEnd: renewal.renewalDate + oneYearMs,
+        status: "Paid",
+        paymentDate: now,
+        paymentMethod: args.paymentMethod,
+        processedById,
+        updatedAt: now,
+      });
+    } else {
+      paymentId = await ctx.db.insert("duesPayments", {
+        memberId: renewal.memberId,
+        tierId: renewal.newTierId,
+        amount: args.paymentAmount,
+        periodStart: renewal.renewalDate,
+        periodEnd: renewal.renewalDate + oneYearMs,
+        status: "Paid",
+        paymentDate: now,
+        paymentMethod: args.paymentMethod,
+        receiptNumber: "RCP-" + Date.now().toString(36).toUpperCase(),
+        processedById,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    // Membership dates are already set above; this adds the receipt number if
+    // missing and emails the member their receipt.
+    await applyPaidDues(ctx, paymentId, processedById);
 
     if (processedById) {
       await writeAuditLog(ctx, processedById, "Renewal", "renewals", args.id, "Completed renewal");

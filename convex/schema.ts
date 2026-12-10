@@ -30,12 +30,21 @@ export default defineSchema({
     renewalDate: v.number(),
     notes: v.optional(v.string()),
     createdAt: v.number(),
+    // Self-service portal link (/m/<token>, /renew/<token>): 256 random bits,
+    // never returned by staff or member queries. Rotating it kills old links.
+    portalToken: v.optional(v.string()),
+    portalTokenCreatedAt: v.optional(v.number()),
+    // Member opted out of automated renewal emails (receipts and links they ask for still send).
+    emailOptOut: v.optional(v.boolean()),
+    source: v.optional(v.union(v.literal("PublicJoin"), v.literal("Import"))),
   })
     .index("by_clerkId", ["clerkId"])
     .index("by_email", ["email"])
     .index("by_tierId", ["tierId"])
     .index("by_status", ["status"])
-    .index("by_role", ["role"]),
+    .index("by_role", ["role"])
+    .index("by_portalToken", ["portalToken"])
+    .index("by_renewalDate", ["renewalDate"]),
 
   membershipTiers: defineTable({
     name: v.union(
@@ -86,6 +95,10 @@ export default defineSchema({
     notes: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
+    // Set when the record came from the public join or renew form.
+    source: v.optional(v.union(v.literal("PublicJoin"), v.literal("PublicRenewal"))),
+    paymentPreference: v.optional(v.union(v.literal("AtDoor"), v.literal("Check"), v.literal("Invoice"))),
+    receiptEmailedAt: v.optional(v.number()),
   })
     .index("by_memberId", ["memberId"])
     .index("by_tierId", ["tierId"])
@@ -133,6 +146,10 @@ export default defineSchema({
     followUpCompleted: v.optional(v.boolean()),
     communicationDate: v.number(),
     createdAt: v.number(),
+    // True for emails MemberHub composed itself (renewal sequence, receipts,
+    // portal links). staffId is then the staff member who triggered it, or
+    // the member's own id when nobody did (daily job, public forms).
+    automated: v.optional(v.boolean()),
   })
     .index("by_memberId", ["memberId"])
     .index("by_staffId", ["staffId"])
@@ -272,5 +289,90 @@ export default defineSchema({
     finalReminderDays: v.number(),
     logoUrl: v.optional(v.string()),
     updatedAt: v.number(),
+    // Automated renewal emails stay paused until an Admin turns them on.
+    renewalEmailsEnabled: v.optional(v.boolean()),
+    // Emergency stop: while true, every outgoing email is held in the Outbox
+    // (staff can send held messages one by one) and the daily job queues nothing.
+    emailHold: v.optional(v.boolean()),
+    // The public /join page is open unless this is false.
+    publicJoinEnabled: v.optional(v.boolean()),
+    paymentInstructions: v.optional(v.string()),
+    duesTaxDeductible: v.optional(v.boolean()),
+    taxId: v.optional(v.string()),
   }),
+
+  // Staff-edited wording for each renewal email; a missing row means the built-in default.
+  emailTemplates: defineTable({
+    stage: v.union(
+      v.literal("Before60"),
+      v.literal("Before30"),
+      v.literal("Before7"),
+      v.literal("ExpiryDay"),
+      v.literal("Lapsed30")
+    ),
+    subject: v.string(),
+    body: v.string(),
+    enabled: v.boolean(),
+    updatedAt: v.number(),
+    updatedById: v.optional(v.id("members")),
+  }).index("by_stage", ["stage"]),
+
+  // One row per renewal email sent: member + membership term end + stage.
+  // The daily job checks this before queueing, so nobody is emailed twice.
+  renewalEmailSends: defineTable({
+    memberId: v.id("members"),
+    termEnd: v.number(),
+    stage: v.union(
+      v.literal("Before60"),
+      v.literal("Before30"),
+      v.literal("Before7"),
+      v.literal("ExpiryDay"),
+      v.literal("Lapsed30")
+    ),
+    outboxId: v.optional(v.id("outbox")),
+    sentAt: v.number(),
+  })
+    .index("by_member_term_stage", ["memberId", "termEnd", "stage"])
+    .index("by_sentAt", ["sentAt"]),
+
+  // Every email MemberHub sends or would send. See convex/lib/email.ts.
+  outbox: defineTable({
+    kind: v.union(
+      v.literal("Before60"),
+      v.literal("Before30"),
+      v.literal("Before7"),
+      v.literal("ExpiryDay"),
+      v.literal("Lapsed30"),
+      v.literal("JoinReceived"),
+      v.literal("RenewalReceived"),
+      v.literal("DuesReceipt"),
+      v.literal("PortalLink")
+    ),
+    to: v.string(),
+    subject: v.string(),
+    html: v.string(),
+    text: v.string(),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("sending"),
+      v.literal("sent"),
+      v.literal("logged"),
+      v.literal("held"),
+      v.literal("failed")
+    ),
+    attempts: v.number(),
+    providerId: v.optional(v.string()),
+    error: v.optional(v.string()),
+    memberId: v.optional(v.id("members")),
+    sentAt: v.optional(v.number()),
+  })
+    .index("by_status", ["status"])
+    .index("by_memberId", ["memberId"]),
+
+  // Fixed-window counters for abuse limits on the public forms.
+  rateLimits: defineTable({
+    key: v.string(),
+    windowStart: v.number(),
+    count: v.number(),
+  }).index("by_key", ["key"]),
 });

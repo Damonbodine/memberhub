@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
 import { getStaff, getAdmin, getActiveMember, isStaff } from "./authHelpers";
+import { withoutToken } from "./lib/portal";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
   await ctx.db.insert("auditLogs", { userId, action, entityType, entityId, details, createdAt: Date.now() });
@@ -24,7 +25,7 @@ export const list = query({
       for (const member of members) {
         if (args.tierId && member.tierId !== args.tierId) continue;
         const tier = await ctx.db.get(member.tierId);
-        results.push({ ...member, tierName: tier?.name ?? "Unknown" });
+        results.push({ ...withoutToken(member), tierName: tier?.name ?? "Unknown" });
       }
       return results;
     }
@@ -34,7 +35,7 @@ export const list = query({
     for (const member of members) {
       if (args.tierId && member.tierId !== args.tierId) continue;
       const tier = await ctx.db.get(member.tierId);
-      results.push({ ...member, tierName: tier?.name ?? "Unknown" });
+      results.push({ ...withoutToken(member), tierName: tier?.name ?? "Unknown" });
     }
     return results;
   },
@@ -51,7 +52,7 @@ export const getById = query({
     const member = await ctx.db.get(args.id);
     if (!member) return null;
     const tier = await ctx.db.get(member.tierId);
-    return { ...member, tierName: tier?.name ?? "Unknown" };
+    return { ...withoutToken(member), tierName: tier?.name ?? "Unknown" };
   },
 });
 
@@ -68,7 +69,7 @@ export const getCurrentUser = query({
     if (members.length === 0) return null;
     const member = members[0];
     const tier = await ctx.db.get(member.tierId);
-    return { ...member, tierName: tier?.name ?? "Unknown" };
+    return { ...withoutToken(member), tierName: tier?.name ?? "Unknown" };
   },
 });
 

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { applyPaidDues } from "./lib/dues";
 import { getStaff, getActiveMember, isStaff } from "./authHelpers";
 
 async function writeAuditLog(ctx: any, userId: any, action: string, entityType: string, entityId: string, details?: string) {
@@ -126,6 +127,9 @@ export const create = mutation({
       await writeAuditLog(ctx, processedById, "Payment", "duesPayments", paymentId, `Payment of $${args.amount} for member`);
     }
 
+    // Paid dues extend the membership and email the member a receipt.
+    if (args.status === "Paid") await applyPaidDues(ctx, paymentId, processedById);
+
     return paymentId;
   },
 });
@@ -152,6 +156,11 @@ export const update = mutation({
       if (val !== undefined) updates[key] = val;
     }
 
+    const becamePaid = existing.status !== "Paid" && updates.status === "Paid";
+    if (becamePaid) {
+      if (!existing.paymentDate && updates.paymentDate === undefined) updates.paymentDate = Date.now();
+    }
+
     await ctx.db.patch(id, updates);
 
     const actingUsers = await ctx.db
@@ -160,6 +169,14 @@ export const update = mutation({
       .take(1);
     if (actingUsers.length > 0) {
       await writeAuditLog(ctx, actingUsers[0]._id, "Update", "duesPayments", id, `Updated payment fields: ${Object.keys(updates).join(", ")}`);
+    }
+
+    // Marking dues paid extends the membership and emails the member a receipt.
+    if (becamePaid) {
+      if (actingUsers.length > 0 && !existing.processedById) {
+        await ctx.db.patch(id, { processedById: actingUsers[0]._id });
+      }
+      await applyPaidDues(ctx, id, actingUsers[0]?._id);
     }
   },
 });
