@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { getStaff, requireAdmin, requireStaff } from "./authHelpers";
 import { resolveSettings } from "./lib/portal";
+import { redactPrivateLinks } from "./lib/email";
 
 const RESEND_URL = "https://api.resend.com/emails";
 const MAX_ATTEMPTS = 4;
@@ -174,10 +175,7 @@ export const list = query({
 
 // Members' private links are hidden when staff read a message: staff can
 // resend or rotate a link from the member's page instead.
-const PRIVATE_LINK = /\/(m|renew)\/[0-9a-f]{64}/g;
-function redactLinks(s: string): string {
-  return s.replace(PRIVATE_LINK, "/$1/[private-link]");
-}
+const redactLinks = redactPrivateLinks;
 
 export const get = query({
   args: { id: v.id("outbox") },

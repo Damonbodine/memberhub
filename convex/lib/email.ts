@@ -114,6 +114,14 @@ export async function enqueueEmail(
   return id;
 }
 
+// Members' private page links, as they appear in email bodies.
+const PRIVATE_LINK = /\/(m|renew)\/[0-9a-f]{64}/g;
+
+/** Hide private member links before email text is shown to staff or stored elsewhere. */
+export function redactPrivateLinks(s: string): string {
+  return s.replace(PRIVATE_LINK, "/$1/[private-link]");
+}
+
 /**
  * Record an automated email on the member's communication history. staffId is
  * required by the schema: it is the staff member who triggered the email, or
@@ -129,7 +137,8 @@ export async function logAutomatedEmail(
     staffId: args.staffId ?? args.memberId,
     type: "Email",
     subject: args.subject.slice(0, 300),
-    content: args.text.slice(0, 4000),
+    // The log is read by staff and by the AI features, so private links are hidden.
+    content: redactPrivateLinks(args.text).slice(0, 4000),
     direction: "Outbound",
     communicationDate: now,
     createdAt: now,
