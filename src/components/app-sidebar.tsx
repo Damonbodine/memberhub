@@ -25,6 +25,9 @@ import {
   Settings,
   BarChart3,
   Layers,
+  Mail,
+  Inbox,
+  Upload,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { withPreservedDemoQuery } from "@/lib/demo";
@@ -32,9 +35,12 @@ import { withPreservedDemoQuery } from "@/lib/demo";
 const adminRoutes = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/members", label: "Members", icon: Users },
-  { href: "/tiers", label: "Tiers", icon: Layers },
+  { href: "/members/import", label: "Import Members", icon: Upload },
+  { href: "/settings/tiers", label: "Tiers", icon: Layers },
   { href: "/dues", label: "Dues", icon: CreditCard },
   { href: "/renewals", label: "Renewals", icon: RefreshCcw },
+  { href: "/renewal-emails", label: "Renewal Emails", icon: Mail },
+  { href: "/outbox", label: "Outbox", icon: Inbox },
   { href: "/events", label: "Events", icon: Calendar },
   { href: "/communications", label: "Communications", icon: MessageSquare },
   { href: "/directory", label: "Directory", icon: BookOpen },
@@ -58,7 +64,14 @@ export function AppSidebar() {
 
   const isAdmin = currentUser?.role === "Admin" || currentUser?.role === "StaffMember";
   const isBoard = currentUser?.role === "BoardMember";
-  const routes = isAdmin ? adminRoutes : isBoard ? [...memberRoutes, { href: "/reports", label: "Reports", icon: BarChart3 }] : memberRoutes;
+  const adminOnly = new Set(["/members/import", "/settings"]);
+  const staffRoutes = currentUser?.role === "Admin" ? adminRoutes : adminRoutes.filter((r) => !adminOnly.has(r.href));
+  const routes = isAdmin ? staffRoutes : isBoard ? [...memberRoutes, { href: "/reports", label: "Reports", icon: BarChart3 }] : memberRoutes;
+  // Highlight only the most specific matching link (so /members/import does
+  // not also light up Members, and /settings/tiers does not light up Settings).
+  const activeHref = routes
+    .filter((r) => pathname === r.href || pathname.startsWith(r.href + "/"))
+    .reduce<string | null>((best, r) => (best === null || r.href.length > best.length ? r.href : best), null);
 
   return (
     <Sidebar>
@@ -69,7 +82,7 @@ export function AppSidebar() {
         <SidebarMenu>
           {routes.map((route) => {
             const Icon = route.icon;
-            const isActive = pathname === route.href || pathname.startsWith(route.href + "/");
+            const isActive = route.href === activeHref;
             return (
               <SidebarMenuItem key={route.href}>
                 <SidebarMenuButton render={<Link href={withPreservedDemoQuery(route.href, searchParams)} />} isActive={isActive} className="gap-3">

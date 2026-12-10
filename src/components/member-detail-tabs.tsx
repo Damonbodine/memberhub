@@ -10,6 +10,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { RenewalRiskScore } from "@/components/renewal-risk-score";
 import { RenewalOutreach } from "@/components/renewal-outreach";
 import { EventRecommendations } from "@/components/event-recommendations";
+import { MemberPortalLinkCard } from "@/components/member-portal-link-card";
+import Link from "next/link";
 
 interface MemberDetailTabsProps {
   memberId: Id<"members">;
@@ -32,6 +34,7 @@ export function MemberDetailTabs({ memberId }: MemberDetailTabsProps) {
       </TabsList>
 
       <TabsContent value="overview">
+        <MemberPortalLinkCard memberId={memberId} />
         <Card>
           <CardHeader><CardTitle>Renewal History</CardTitle></CardHeader>
           <CardContent>
@@ -90,7 +93,7 @@ export function MemberDetailTabs({ memberId }: MemberDetailTabsProps) {
                 <TableBody>
                   {payments.map((p) => (
                     <TableRow key={p._id}>
-                      <TableCell>${p.amount.toLocaleString()}</TableCell>
+                      <TableCell><Link href={`/dues/${p._id}`} className="hover:underline">${p.amount.toLocaleString()}</Link></TableCell>
                       <TableCell>
                         {new Date(p.periodStart).toLocaleDateString()} — {new Date(p.periodEnd).toLocaleDateString()}
                       </TableCell>
