@@ -34,7 +34,9 @@ export const list = query({
       results.push({
         ...log,
         memberName: member ? `${member.firstName} ${member.lastName}` : "Unknown",
-        staffName: staff ? `${staff.firstName} ${staff.lastName}` : "Unknown",
+        staffName: log.automated && log.staffId === log.memberId
+          ? "Automated email"
+          : staff ? `${staff.firstName} ${staff.lastName}` : "Unknown",
       });
     }
     return results;
@@ -59,7 +61,9 @@ export const listByMember = query({
       const staff = await ctx.db.get(log.staffId);
       results.push({
         ...log,
-        staffName: staff ? `${staff.firstName} ${staff.lastName}` : "Unknown",
+        staffName: log.automated && log.staffId === log.memberId
+          ? "Automated email"
+          : staff ? `${staff.firstName} ${staff.lastName}` : "Unknown",
       });
     }
     return results;

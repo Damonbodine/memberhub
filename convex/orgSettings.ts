@@ -38,11 +38,21 @@ export const update = mutation({
     secondReminderDays: v.optional(v.number()),
     finalReminderDays: v.optional(v.number()),
     logoUrl: v.optional(v.string()),
+    publicJoinEnabled: v.optional(v.boolean()),
+    paymentInstructions: v.optional(v.string()),
+    duesTaxDeductible: v.optional(v.boolean()),
+    taxId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
     if (!(await getAdmin(ctx))) throw new Error("Unauthorized");
+
+    if (args.paymentInstructions !== undefined && args.paymentInstructions.length > 1000) {
+      throw new Error("Payment instructions must be 1000 characters or fewer");
+    }
+    if (args.taxId !== undefined && args.taxId.length > 30) throw new Error("Tax ID is too long");
+    if (args.orgName !== undefined && args.orgName.length > 120) throw new Error("Organization name is too long");
 
     const settings = await ctx.db.query("orgSettings").take(1);
 
@@ -77,6 +87,10 @@ export const update = mutation({
         secondReminderDays: args.secondReminderDays ?? 30,
         finalReminderDays: args.finalReminderDays ?? 7,
         logoUrl: args.logoUrl,
+        publicJoinEnabled: args.publicJoinEnabled,
+        paymentInstructions: args.paymentInstructions,
+        duesTaxDeductible: args.duesTaxDeductible,
+        taxId: args.taxId,
         updatedAt: Date.now(),
       });
     }
